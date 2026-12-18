@@ -2,11 +2,10 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>列印機台 訂單佇列與墨水成本管理</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+
 <style>
   :root{
     --ink:#1c2b30; --paper:#f4f6f5; --panel:#ffffff;
@@ -100,12 +99,52 @@
   tr.main td{border-bottom:none;}
   .sub-chips{display:flex; gap:10px; flex-wrap:wrap;}
   .sub-chips span{display:inline-flex; align-items:center; gap:4px;}
+
+  /* Local-file additions, matching the original teal production interface. */
+  [hidden]{display:none!important}
+  .asset-panel{margin-top:14px;border:1px solid var(--line);border-radius:12px;padding:12px;background:#fbfcfc}
+  .asset-panel h3{font-size:14px;margin:0 0 6px}
+  .asset-help{font-size:12px;line-height:1.65;color:#53686e;margin:6px 0}
+  .asset-slot{display:grid;gap:7px;padding:11px 0;border-bottom:1px solid var(--line);min-width:0}
+  .asset-slot:last-child{border-bottom:0}
+  .asset-slot label{margin:0;font-size:13px;font-weight:700;color:var(--ink)}
+  input[type=file]{width:100%;font-size:13px;min-width:0;color:var(--ink);font-family:inherit}
+  input[type=file]::file-selector-button{background:#fff;border:1px solid var(--steel);border-radius:7px;color:var(--steel);padding:9px 8px;margin-right:7px;font:inherit;cursor:pointer}
+  .asset-name{font-size:12px;color:#506569;overflow-wrap:anywhere}
+  .asset-thumb{width:100%;max-height:160px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:8px;cursor:zoom-in;display:block}
+  button.mini{font-size:12px;width:auto;justify-self:start;padding:7px 12px}
+  button.asset-open{margin:9px 0 0;min-height:40px}
+  .danger-text{color:var(--rust)!important;border-color:var(--rust)!important}
+  .ocr-panel{padding-top:10px}
+  #ocrText{width:100%;min-height:130px;border:1px solid var(--line);border-radius:8px;padding:8px;font-family:inherit;font-size:14px}
+  .queue-head .name{font-size:18px;overflow-wrap:anywhere}
+  .order-line{font-size:15px;font-weight:700;margin-top:4px;overflow-wrap:anywhere}
+  .sku-line{font-size:12px;color:#6b7c80;margin-top:2px;overflow-wrap:anywhere}
+  .now-printing .sku-line{color:#e3f0f0}
+  dialog{border:0;border-radius:14px;color:var(--ink);padding:20px;max-height:90vh;width:min(92vw,760px);max-width:none;overflow:auto;box-shadow:0 16px 50px #0003}
+  dialog::backdrop{background:#1c2b30aa}
+  .dialog-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:8px}
+  .dialog-head h3{margin:0;font-size:17px;overflow-wrap:anywhere;min-width:0}
+  .dialog-head button{width:auto;flex-shrink:0}
+  #assetManagerSlots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .manager-slot{border:1px solid var(--line)!important;border-radius:10px;padding:12px;background:#fbfcfc}
+  .manager-slot .asset-thumb{max-height:220px}
+  .asset-select input{display:block;margin-top:6px}
+  #imageViewer{width:min(96vw,1400px);max-height:94vh}
+  #viewerScroll{overflow:auto;background:#ecf0ef;border-radius:8px;max-height:74vh;margin-top:10px}
+  #viewerImage{display:block;margin:auto;max-width:100%;max-height:70vh;object-fit:contain}
+  #viewerImage.native-size{max-width:none;max-height:none;width:auto;height:auto;margin:0}
+  .viewer-actions{display:flex;gap:8px;flex-wrap:wrap}
+  .viewer-actions button{width:auto}
+  button:disabled{opacity:.55;cursor:not-allowed!important}
+  @media(min-width:850px){main{max-width:820px}.asset-panel #draftAssets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.asset-panel #draftAssets .asset-slot{border:1px solid var(--line);border-radius:9px;padding:9px}.modal{max-width:620px}}
+  @media(max-width:540px){#assetManagerSlots{grid-template-columns:1fr}dialog{padding:14px}.queue-head .qty{flex-shrink:0}.row3{gap:7px}}
 </style>
 </head>
 <body>
 
 <header>
-  <div class="eyebrow">列印機台管理</div>
+  <div class="eyebrow">旭利紙器｜列印機台管理</div>
   <h1>訂單佇列與墨水成本追蹤</h1>
   <p>建立列印訂單佇列，依序執行；開始與完成時登記面板墨水讀數與實際列印尺寸，自動計算單筆墨水成本與整體統計。</p>
 </header>
@@ -116,7 +155,7 @@
     <div id="nowContent" style="display:none;">
       <div class="label">目前列印中</div>
       <div class="order-name" id="npName">—</div>
-      <div class="order-sub" id="npDims">—</div>
+      <div id="npOrder" class="order-line"></div><div id="npSku" class="sku-line"></div><div class="order-sub" id="npDims">—</div><div id="npAssets"></div>
       <div class="timer num" id="npTimer">00:00:00</div>
       <button class="primary" id="completeBtn" style="background:#fff;color:var(--steel-dark);margin-top:14px;">登記完成</button>
     </div>
@@ -132,13 +171,29 @@
         <label for="fCustomer">客戶／品名</label>
         <input type="text" id="fCustomer" placeholder="例：某某公司 禮盒外殼" required>
 
+        <label for="fSku">客戶料號（選填）</label>
+        <input type="text" id="fSku" placeholder="客戶料號">
         <label for="fFileName">檔案名稱（機台電腦要開的檔案，選填）</label>
         <input type="text" id="fFileName" placeholder="例：禮盒外殼_v3_final.pdf">
 
+        <div class="asset-panel">
+          <h3>本機圖檔（選填）</h3>
+          <p class="asset-help">直接從電腦選取 JPG、PNG、WebP 或 BMP。每張最多 30 MB；圖片僅保存在本機瀏覽器，不上傳雲端。正式 TIFF／AI 檔仍由機台手動開啟。</p>
+          <div id="draftAssets"></div>
+          <div class="ocr-panel">
+            <button type="button" class="ghost" id="ocrBtn" disabled>辨識工單截圖（本機 OCR）</button>
+            <div class="asset-help" id="ocrStatus" aria-live="polite"></div>
+            <div id="ocrResult" hidden>
+              <label for="ocrText">辨識原文（可修正）</label><textarea id="ocrText"></textarea>
+              <button class="ghost" type="button" id="ocrApply">帶入明確的訂單號／料號至空白欄位</button>
+              <p class="asset-help">尺寸及印刷數量請人工確認，不由辨識結果直接決定生產張數。</p>
+            </div>
+          </div>
+        </div>
         <div class="row3">
           <div><label for="fL">預計長 (mm)</label><input type="number" id="fL" min="1" inputmode="decimal" enterkeyhint="next" required></div>
           <div><label for="fW">預計寬 (mm)</label><input type="number" id="fW" min="1" inputmode="decimal" enterkeyhint="next" required></div>
-          <div><label for="fQty">份數</label><input type="number" id="fQty" min="1" value="1" inputmode="numeric" enterkeyhint="done" required></div>
+          <div><label for="fQty">預計印刷張數</label><input type="number" id="fQty" min="1" value="1" inputmode="numeric" enterkeyhint="done" required></div>
         </div>
 
         <button type="submit" class="primary">加入佇列</button>
@@ -147,7 +202,7 @@
   </section>
 
   <section>
-    <div class="section-title">待印工單清單（提醒用，需到機台手動開檔）</div>
+    <div class="section-title">待印工單清單</div>
     <div class="card">
       <div id="queueList"></div>
       <div class="empty" id="queueEmpty">目前清單是空的，請新增訂單。</div>
@@ -176,7 +231,7 @@
         <div class="metric"><div class="value num" id="mDoneCount">0</div><div class="label">今日完成訂單數</div></div>
         <div class="metric"><div class="value num" id="mTodayCost">—</div><div class="label">今日墨水成本 (元)</div></div>
         <div class="metric"><div class="value num" id="mAvgDuration">—</div><div class="label">平均每單耗時</div></div>
-        <div class="metric"><div class="value num" id="mAvgPerCopy">—</div><div class="label">平均每份耗時（耗時÷份數）</div></div>
+        <div class="metric"><div class="value num" id="mAvgPerCopy">—</div><div class="label">平均每張／份耗時</div></div>
         <div class="metric"><div class="value num" id="mCostPerArea">—</div><div class="label">平均每 cm² 墨水成本 (元)</div></div>
         <div class="metric"><div class="value num" id="mTodayInk">—</div><div class="label">今日總墨量 (ml)</div></div>
         <div class="metric" style="grid-column:1/3;"><div class="value num" id="mAvgInk">—</div><div class="label">平均每單總墨量 (ml)</div></div>
@@ -190,7 +245,7 @@
       <div class="export-row">
         <button id="demoBtn">載入範例資料（測試用）</button>
       </div>
-      <div class="note">範例資料僅供測試畫面效果，建議實際使用前先按「清除所有資料」。</div>
+      <div class="note">範例資料僅供空白佇列測試。已有訂單時禁止載入，避免覆蓋正式資料。</div>
     </div>
   </section>
 
@@ -205,7 +260,7 @@
     </div>
   </section>
 
-  <footer>資料儲存於本機瀏覽器（localStorage），可隨時匯出 CSV 留存。</footer>
+  <footer>本機測試版 V1.1｜訂單及數據儲存於本機，圖檔保存在此瀏覽器（IndexedDB）。不同電腦／手機須各自選取圖片。本版尚未連接雲端訂單同步。</footer>
 </main>
 
 <div class="modal-overlay" id="modalOverlay">
@@ -229,6 +284,16 @@
   </div>
 </div>
 
+<dialog id="assetManager" aria-labelledby="assetManagerTitle">
+  <div class="dialog-head"><h3 id="assetManagerTitle">本機印刷圖檔</h3><button id="assetClose" type="button" class="ghost">關閉</button></div>
+  <p class="asset-help">點選圖片可放大核對；此處僅保存在目前瀏覽器。更換設備請從本機或公司內部共用資料夾重新選取，原始檔不會被修改。</p>
+  <div id="assetManagerSlots"></div>
+</dialog>
+<dialog id="imageViewer" aria-labelledby="viewerTitle">
+  <div class="dialog-head"><h3 id="viewerTitle">圖片預覽</h3><button type="button" id="viewerClose" class="ghost">關閉</button></div>
+  <div class="viewer-actions"><button type="button" id="toggleZoom" class="ghost">原始大小</button></div>
+  <div id="viewerScroll"><img id="viewerImage" alt="本機圖檔預覽"></div>
+</dialog>
 <script>
 (function(){
   const STORAGE_KEY = 'printQueueRecords_v1';
@@ -262,6 +327,219 @@
   }
   function saveQueue(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(queue)); }
   function saveSettings(){ localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); }
+
+  // Images stay in this browser. No image upload, remote OCR, or cloud image URL.
+  const ASSET_DB = 'shiliPrintLocalAssets_v1';
+  const SLOTS = [
+    {key:'workorder',label:'工單截圖'},
+    {key:'proof',label:'完整校稿圖'},
+    {key:'position',label:'生產定位圖'},
+    {key:'quality',label:'品質照片'}
+  ];
+  const FILE_ACCEPT = 'image/png,image/jpeg,image/webp,image/bmp';
+  const $ = id => document.getElementById(id);
+  const draftFiles = new Map();
+  const draftPending = new Map();
+  const draftUrls = new Map();
+  let managerUrls = [], managerOrderId = null, managerRun = 0;
+  let dbPromise, ocrBusy = false;
+  function esc(s){
+    return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+  function assetDB(){
+    if(!dbPromise) dbPromise = new Promise((resolve,reject)=>{
+      if(!window.indexedDB) return reject(new Error('瀏覽器不支援本機圖檔儲存'));
+      const req=indexedDB.open(ASSET_DB,1);
+      req.onupgradeneeded=()=>{req.result.createObjectStore('images',{keyPath:'key'});};
+      req.onsuccess=()=>{const db=req.result; db.onversionchange=()=>{db.close();dbPromise=null;};resolve(db);};
+      req.onerror=()=>reject(req.error||new Error('無法開啟本機圖檔庫'));
+    }).catch(e=>{dbPromise=null;throw e;});
+    return dbPromise;
+  }
+  async function assetRead(orderId,slot){
+    const db=await assetDB();
+    return new Promise((resolve,reject)=>{
+      const req=db.transaction('images','readonly').objectStore('images').get(orderId+':'+slot);
+      req.onsuccess=()=>resolve(req.result||null);req.onerror=()=>reject(req.error);
+    });
+  }
+  async function assetWrite(orderId,files){
+    if(!files.size) return;
+    const db=await assetDB();
+    await new Promise((resolve,reject)=>{
+      const tx=db.transaction('images','readwrite'), store=tx.objectStore('images');
+      for(const [slot,file] of files) store.put({key:orderId+':'+slot,orderId,slot,name:file.name,blob:file,type:file.type,updatedAt:Date.now()});
+      tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error('本機儲存取消'));
+    });
+  }
+  async function assetDelete(orderId,slot){
+    const db=await assetDB();
+    await new Promise((resolve,reject)=>{
+      const tx=db.transaction('images','readwrite'), store=tx.objectStore('images');
+      if(slot) store.delete(orderId+':'+slot);
+      else for(const s of SLOTS) store.delete(orderId+':'+s.key);
+      tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
+    });
+  }
+  async function assetDeleteAll(){
+    const db=await assetDB();
+    await new Promise((resolve,reject)=>{
+      const tx=db.transaction('images','readwrite');tx.objectStore('images').clear();
+      tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
+    });
+  }
+  async function checkImage(file){
+    if(!file || !/^image\/(png|jpeg|webp|bmp|x-ms-bmp)$/i.test(file.type)) throw new Error('請選擇 JPG、PNG、WebP 或 BMP 預覽圖；正式 TIFF／AI 檔留在機台檔案資料夾。');
+    if(file.size>30*1024*1024) throw new Error('預覽圖請小於 30 MB，原始檔不會被修改。');
+    const url=URL.createObjectURL(file);
+    try{
+      const img=new Image(); img.src=url; await img.decode();
+      if(!img.naturalWidth||!img.naturalHeight) throw new Error('圖檔無法顯示');
+    }finally{URL.revokeObjectURL(url);}
+  }
+  function clearDraft(){
+    for(const url of draftUrls.values()) URL.revokeObjectURL(url);
+    draftUrls.clear(); draftFiles.clear(); draftPending.clear();
+    for(const s of SLOTS.slice(0,3)){
+      $('draft-'+s.key).value='';
+      $('draft-img-'+s.key).removeAttribute('src');
+      $('draft-img-'+s.key).hidden=true;
+      $('draft-name-'+s.key).textContent='尚未選取';
+    }
+    $('ocrText').value=''; $('ocrStatus').textContent='';
+    $('ocrResult').hidden=true; $('ocrBtn').disabled=true;
+  }
+  function buildDraftFiles(){
+    const container=$('draftAssets');
+    for(const s of SLOTS.slice(0,3)){
+      const wrap=document.createElement('div');wrap.className='asset-slot';
+      wrap.innerHTML='<label for="draft-'+s.key+'">'+s.label+'</label><input type="file" id="draft-'+s.key+'" accept="'+FILE_ACCEPT+'"><div class="asset-name" id="draft-name-'+s.key+'">尚未選取</div><img id="draft-img-'+s.key+'" class="asset-thumb" alt="'+s.label+'" hidden><button class="ghost mini" type="button" data-clear="'+s.key+'">取消選取</button>';
+      container.appendChild(wrap);
+      const input=$('draft-'+s.key), status=$('draft-name-'+s.key), image=$('draft-img-'+s.key);
+      function drop(){
+        if(draftUrls.has(s.key)) URL.revokeObjectURL(draftUrls.get(s.key));
+        draftPending.delete(s.key);draftUrls.delete(s.key);draftFiles.delete(s.key);input.value='';image.removeAttribute('src');image.hidden=true;status.textContent='尚未選取';
+        if(s.key==='workorder'){$('ocrText').value='';$('ocrResult').hidden=true;$('ocrBtn').disabled=true;$('ocrStatus').textContent='';}
+      }
+      wrap.querySelector('button').addEventListener('click',drop);
+      input.addEventListener('change',async()=>{
+        const file=input.files[0];if(!file)return;
+        const selected=file;draftPending.set(s.key,selected);status.textContent='檢查圖檔…';
+        try{
+          await checkImage(file);
+          if(input.files[0]!==selected)return;
+          if(draftUrls.has(s.key))URL.revokeObjectURL(draftUrls.get(s.key));
+          const url=URL.createObjectURL(file);draftUrls.set(s.key,url);draftFiles.set(s.key,file);
+          image.src=url;image.hidden=false;status.textContent=file.name+'（本機）';
+          image.onclick=()=>showImage(file,s.label);
+          if(s.key==='workorder'){$('ocrResult').hidden=true;$('ocrText').value='';$('ocrStatus').textContent='';$('ocrBtn').disabled=ocrBusy;}
+        }catch(e){if(input.files[0]===selected){drop();status.textContent=e.message;}}
+        finally{if(draftPending.get(s.key)===selected)draftPending.delete(s.key);}
+      });
+    }
+  }
+  function clearManagerUrls(){for(const url of managerUrls)URL.revokeObjectURL(url);managerUrls=[];}
+  function showImage(file,label){
+    const viewer=$('imageViewer'), img=$('viewerImage');
+    if(viewer.open)viewer.close();
+    const url=URL.createObjectURL(file);
+    img.src=url;img.classList.remove('native-size');
+    $('viewerTitle').textContent=label+'｜'+(file.name||'本機預覽');
+    $('toggleZoom').textContent='原始大小';
+    viewer.addEventListener('close',()=>{URL.revokeObjectURL(url);img.removeAttribute('src');},{once:true});
+    viewer.showModal();
+  }
+  async function renderAssetManager(){
+    const run=++managerRun, order=queue.find(x=>x.id===managerOrderId);if(!order)return;
+    clearManagerUrls();
+    $('assetManagerTitle').textContent=order.customer+'｜'+order.orderNo;
+    const container=$('assetManagerSlots');container.replaceChildren();
+    for(const slot of SLOTS){
+      const card=document.createElement('div');card.className='asset-slot manager-slot';
+      const heading=document.createElement('strong');heading.textContent=slot.label;
+      const status=document.createElement('div');status.className='asset-name';status.textContent='讀取本機圖檔…';
+      const img=document.createElement('img');img.className='asset-thumb';img.alt=slot.label;img.hidden=true;
+      const label=document.createElement('label');label.className='asset-select';label.textContent='選取／更換本機圖片';
+      const input=document.createElement('input');input.type='file';input.accept=FILE_ACCEPT;input.setAttribute('aria-label',slot.label+'選取／更換本機圖片');label.appendChild(input);
+      const remove=document.createElement('button');remove.type='button';remove.className='ghost mini danger-text';remove.textContent='移除本機副本';remove.hidden=true;
+      card.append(heading,status,img,label,remove);container.appendChild(card);
+      const id=order.id;
+      input.addEventListener('change',async()=>{
+        const file=input.files[0];if(!file)return;
+        input.disabled=true;status.textContent='儲存本機…';
+        try{await checkImage(file);await assetWrite(id,new Map([[slot.key,file]]));if(managerOrderId===id)await renderAssetManager();}
+        catch(e){status.textContent='未儲存：'+e.message;input.disabled=false;input.value='';}
+      });
+      remove.addEventListener('click',async()=>{
+        if(!confirm('只移除這張圖片的本機瀏覽器副本，不會刪除電腦原始檔。確定？'))return;
+        try{await assetDelete(id,slot.key);if(managerOrderId===id)await renderAssetManager();}
+        catch(e){status.textContent='未移除：'+e.message;}
+      });
+      try {
+        const record=await assetRead(id,slot.key);
+        if(run!==managerRun||managerOrderId!==id)return;
+        if(record){const url=URL.createObjectURL(record.blob);managerUrls.push(url);img.src=url;img.hidden=false;status.textContent=record.name;remove.hidden=false;
+          img.onclick=()=>showImage(new File([record.blob],record.name,{type:record.type}),slot.label);}
+        else status.textContent='此瀏覽器尚未選取';
+      }catch(e){status.textContent='本機圖檔無法讀取：'+e.message;}
+    }
+  }
+  function openAssets(orderId){
+    managerOrderId=orderId;
+    if(!$('assetManager').open)$('assetManager').showModal();
+    renderAssetManager();
+  }
+  function assetButton(id){
+    const btn=document.createElement('button');btn.type='button';btn.className='ghost asset-open';
+    btn.textContent='查看／選取本機圖檔';btn.addEventListener('click',()=>openAssets(id));return btn;
+  }
+  $('assetManager').addEventListener('close',()=>{managerRun++;managerOrderId=null;clearManagerUrls();});
+  $('assetClose').addEventListener('click',()=>$('assetManager').close());
+  $('viewerClose').addEventListener('click',()=>$('imageViewer').close());
+  $('toggleZoom').addEventListener('click',()=>{
+    const zoom=$('viewerImage').classList.toggle('native-size');
+    $('toggleZoom').textContent=zoom?'適合視窗':'原始大小';
+  });
+  let engineLoad;
+  function loadOCREngine(){
+    if(window.Tesseract)return Promise.resolve();
+    if(!engineLoad)engineLoad=new Promise((resolve,reject)=>{
+      const script=document.createElement('script');script.src='ocr/tesseract.min.js';
+      script.onload=()=>window.Tesseract?resolve():reject(new Error('辨識引擎未載入'));
+      script.onerror=()=>reject(new Error('找不到 OCR 本機程式，請確認 ocr 資料夾已部署'));document.head.appendChild(script);
+    }).catch(e=>{engineLoad=null;throw e;});
+    return engineLoad;
+  }
+  $('ocrBtn').addEventListener('click',async()=>{
+    const file=draftFiles.get('workorder');
+    if(!file||ocrBusy)return;
+    ocrBusy=true;$('ocrBtn').disabled=true;$('ocrStatus').textContent='載入本機繁體中文與英文辨識引擎…';
+    let worker;
+    try{
+      if(location.protocol==='file:')throw new Error('OCR 請在正式網站或本機 HTTP 伺服器使用，直接雙擊 HTML 仍可預覽圖片。');
+      await loadOCREngine();
+      const base=new URL('ocr/',location.href).href;
+      worker=await Tesseract.createWorker(['chi_tra','eng'],1,{
+        workerPath:base+'worker.min.js',corePath:base+'tesseract-core-lstm.js',langPath:base.replace(/\/$/,''),workerBlobURL:false,gzip:true,
+        logger:m=>{if(draftFiles.get('workorder')===file)$('ocrStatus').textContent=m.status==='recognizing text'?'本機辨識中 '+Math.round(m.progress*100)+'%':'本機辨識引擎準備中…';}
+      });
+      const res=await worker.recognize(file);
+      if(draftFiles.get('workorder')!==file)return;
+      $('ocrText').value=res.data.text||'';$('ocrResult').hidden=false;
+      $('ocrStatus').textContent='辨識完成，請人工核對內容，尤其訂單編號、尺寸及數量。';
+    }catch(e){if(draftFiles.get('workorder')===file)$('ocrStatus').textContent='辨識未完成：'+e.message+'。可直接手動輸入。';}
+    finally{if(worker)await worker.terminate().catch(()=>{});ocrBusy=false;$('ocrBtn').disabled=!draftFiles.has('workorder');}
+  });
+  $('ocrApply').addEventListener('click',()=>{
+    const text=$('ocrText').value.toUpperCase().replace(/[—–－]/g,'-');
+    const orders=[...new Set(text.match(/\b[A-Z]{2,5}\d{2}\s*-\s*\d{8,12}\b/g)||[])].map(s=>s.replace(/\s/g,''));
+    const skus=[...new Set(text.match(/\bV[A-Z0-9]{7,15}\b/g)||[])];
+    let n=0;
+    if(orders.length===1&&!$('fOrderNo').value.trim()){$('fOrderNo').value=orders[0];n++;}
+    if(skus.length===1&&!$('fSku').value.trim()){$('fSku').value=skus[0];n++;}
+    $('ocrStatus').textContent=n?'已帶入 '+n+' 個空白欄位，必須人工核對後才能加入佇列。':'未找到唯一明確編號，或該欄位已有內容；未覆蓋任何資料。請手動核對輸入。';
+  });
+  buildDraftFiles();
 
   (function buildCostGrid(){
     const grid = document.getElementById('costGrid');
@@ -309,6 +587,7 @@
   function calcCost(by){
     return COLORS.reduce((s,c)=> s + (by[c.key]||0) * (settings.inkCosts[c.key]||0), 0);
   }
+  function qtyLabel(o){return o.qtyUnit==='sheet'?'張':'份（舊）';}
   function sumBy(by){ return COLORS.reduce((s,c)=> s + (by[c.key]||0), 0); }
 
   function localDateStr(d){
@@ -323,10 +602,15 @@
     return o.madeDate || (o.startTime ? localDateStr(new Date(o.startTime)) : '');
   }
 
-  document.getElementById('orderForm').addEventListener('submit', function(e){
+  document.getElementById('orderForm').addEventListener('submit', async function(e){
     e.preventDefault();
+    const submit=this.querySelector('button[type=submit]');
+    if(submit.disabled)return;
+    if(ocrBusy||draftPending.size){alert('圖檔檢查或本機辨識尚未完成，請先核對。');return;}
     const order = {
-      id: Date.now(),
+      id: queue.reduce((max,o)=>Math.max(max,Number(o.id)||0),Date.now())+1,
+      sku: document.getElementById('fSku').value.trim(),
+      qtyUnit:'sheet',
       fileName: document.getElementById('fFileName').value.trim(),
       orderNo: document.getElementById('fOrderNo').value.trim(),
       customer: document.getElementById('fCustomer').value.trim(),
@@ -335,11 +619,17 @@
       qty: parseInt(document.getElementById('fQty').value,10),
       status: 'pending'
     };
-    queue.push(order);
-    saveQueue();
-    this.reset();
-    document.getElementById('fQty').value = 1;
-    render();
+    if(!order.orderNo||!order.customer||!Number.isFinite(order.plannedL)||!Number.isFinite(order.plannedW)||!Number.isSafeInteger(order.qty)||order.qty<1||order.plannedL<=0||order.plannedW<=0){alert('請確認訂單資訊、尺寸與預計印刷張數。');return;}
+    submit.disabled=true;
+    try {
+      await assetWrite(order.id,new Map(draftFiles));
+      queue.push(order);
+      try{saveQueue();}catch(e){queue.pop();await assetDelete(order.id).catch(()=>{});throw e;}
+      this.reset(); clearDraft();
+      document.getElementById('fQty').value = 1;
+      render();
+    }catch(e){alert('未成功加入佇列：'+e.message+'。請保留原始圖檔，確認本機儲存空間。');}
+    finally{submit.disabled=false;}
   });
 
   function pendingOrders(){ return queue.filter(o=>o.status==='pending'); }
@@ -361,6 +651,7 @@
     if(!confirm('確定要移除這筆訂單嗎？')) return;
     queue = queue.filter(o=>o.id!==id);
     saveQueue(); render();
+    assetDelete(id).catch(()=>alert('訂單已移除，但本機圖檔副本無法移除；原始圖檔不受影響。'));
   }
 
   function readInkInputs(inkMode){
@@ -478,10 +769,11 @@
   document.getElementById('exportBtn').addEventListener('click', function(){
     const rows = doneOrders();
     if(rows.length===0){ alert('目前沒有已完成訂單可匯出。'); return; }
-    let csv = '訂單編號,客戶品名,製作日期,檔案名稱,預計長,預計寬,實際長,實際寬,份數,黑色用量,藍色用量,紅色用量,黃色用量,總墨量,墨水成本,開始時間,完成時間,耗時秒,每份耗時秒\n';
+    let csv = '訂單編號,客戶品名,製作日期,檔案名稱,預計長,預計寬,實際長,實際寬,份數,黑色用量,藍色用量,紅色用量,黃色用量,總墨量,墨水成本,開始時間,完成時間,耗時秒,每份耗時秒,客戶料號,數量單位\n';
+    const csvText = value => {let t=String(value??'');if(/^[=+@\-\t\r]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"';};
     rows.forEach(o=>{
       const duration = Math.round((o.endTime-o.startTime)/1000);
-      csv += `${o.orderNo},${o.customer},${getMadeDate(o)},${(o.fileName||'').replace(/,/g,'、')},${o.plannedL},${o.plannedW},${o.actualL},${o.actualW},${o.qty},${COLORS.map(c=>o.inkBy?(o.inkBy[c.key]||0).toFixed(2):'').join(',')},${o.inkUsed.toFixed(2)},${o.inkCost.toFixed(2)},${new Date(o.startTime).toLocaleString()},${new Date(o.endTime).toLocaleString()},${duration},${o.qty>0?(duration/o.qty).toFixed(1):''}\n`;
+      csv += `${csvText(o.orderNo)},${csvText(o.customer)},${getMadeDate(o)},${csvText(o.fileName)},${o.plannedL},${o.plannedW},${o.actualL},${o.actualW},${o.qty},${COLORS.map(c=>o.inkBy?(o.inkBy[c.key]||0).toFixed(2):'').join(',')},${o.inkUsed.toFixed(2)},${o.inkCost.toFixed(2)},${new Date(o.startTime).toLocaleString()},${new Date(o.endTime).toLocaleString()},${duration},${o.qty>0?(duration/o.qty).toFixed(1):''},${csvText(o.sku)},${o.qtyUnit==='sheet'?'張':'份（舊）'}\n`;
     });
     const blob = new Blob(["\uFEFF"+csv], {type:'text/csv;charset=utf-8;'});
     const url = URL.createObjectURL(blob);
@@ -490,13 +782,13 @@
   });
 
   document.getElementById('resetBtn').addEventListener('click', function(){
-    if(confirm('確定要清除所有佇列與紀錄嗎？此動作無法復原。')){
-      queue = []; saveQueue(); render();
+    if(confirm('確定要清除所有佇列、完成紀錄及本機圖檔副本嗎？原始電腦圖檔不會被刪除。此動作無法復原。')){
+      queue = []; saveQueue(); render(); assetDeleteAll().catch(()=>alert('本機圖檔副本清除失敗。'));
     }
   });
 
   document.getElementById('demoBtn').addEventListener('click', function(){
-    if(queue.length > 0 && !confirm('這會加入模擬資料到目前的佇列中，確定繼續嗎？（建議先清除現有資料）')) return;
+    if(queue.length > 0){alert('已有訂單，禁止載入範例以保護正式資料。');return;}
     queue = generateDemoData();
     saveQueue(); render();
   });
@@ -587,8 +879,11 @@
       return;
     }
     empty.style.display='none'; content.style.display='block';
-    document.getElementById('npName').textContent = `${o.orderNo} － ${o.customer}`;
-    document.getElementById('npDims').textContent = `${o.fileName ? '檔案：'+o.fileName+' ・ ' : ''}預計 ${o.plannedL}×${o.plannedW}mm ・ ${o.qty} 份`;
+    document.getElementById('npName').textContent = o.customer;
+    $('npOrder').textContent='訂單 '+o.orderNo;
+    $('npSku').textContent=o.sku?'客戶料號 '+o.sku:'';
+    $('npAssets').replaceChildren(assetButton(o.id));
+    document.getElementById('npDims').textContent = `${o.fileName ? '檔案：'+o.fileName+' ・ ' : ''}預計 ${o.plannedL}×${o.plannedW}mm ・ ${o.qty} ${qtyLabel(o)}`;
     if(timerInterval) clearInterval(timerInterval);
     function tick(){ document.getElementById('npTimer').textContent = fmtDuration(Date.now()-o.startTime); }
     tick();
@@ -608,10 +903,12 @@
       div.className = 'queue-item';
       div.innerHTML = `
         <div class="queue-head">
-          <div class="name">${o.orderNo} － ${o.customer}</div>
-          <div class="qty num">${o.qty} 份</div>
+          <div class="name">${esc(o.customer)}</div>
+          <div class="qty num">${o.qty} ${qtyLabel(o)}</div>
         </div>
-        ${o.fileName ? `<div class="queue-file">檔案：${o.fileName}</div>` : ''}
+        <div class="order-line">訂單 ${esc(o.orderNo)}</div>
+        ${o.sku ? `<div class="sku-line">客戶料號 ${esc(o.sku)}</div>` : ''}
+        ${o.fileName ? `<div class="queue-file">檔案：${esc(o.fileName)}</div>` : ''}
         <div class="queue-dims">預計尺寸 ${o.plannedL}×${o.plannedW} mm</div>
         <div class="queue-actions">
           <button class="move" data-act="up" data-id="${o.id}" ${idx===0?'disabled':''}>↑</button>
@@ -620,9 +917,10 @@
           <button class="remove" data-act="remove" data-id="${o.id}">✕</button>
         </div>
       `;
+      div.appendChild(assetButton(o.id));
       list.appendChild(div);
     });
-    list.querySelectorAll('button').forEach(btn=>{
+    list.querySelectorAll('button[data-act]').forEach(btn=>{
       btn.addEventListener('click', function(){
         const id = parseInt(this.dataset.id,10);
         const act = this.dataset.act;
@@ -646,7 +944,7 @@
       const tr = document.createElement('tr');
       tr.className = 'main';
       const duration = fmtDuration(o.endTime-o.startTime);
-      tr.innerHTML = `<td>${o.orderNo}<br><span style="font-size:10.5px;color:#6b7c80;">${shortDate(getMadeDate(o))}</span></td><td class="num">${o.actualL}×${o.actualW}</td><td class="num">${o.inkUsed.toFixed(1)}ml</td><td class="num">$${o.inkCost.toFixed(1)}</td><td class="num">${duration}</td>`;
+      tr.innerHTML = `<td>${esc(o.orderNo)}<br><span style="font-size:10.5px;color:#6b7c80;">${shortDate(getMadeDate(o))}</span></td><td class="num">${o.actualL}×${o.actualW}</td><td class="num">${o.inkUsed.toFixed(1)}ml</td><td class="num">$${o.inkCost.toFixed(1)}</td><td class="num">${duration}</td>`;
       tbody.appendChild(tr);
       const sub = document.createElement('tr');
       sub.className = 'sub';
@@ -654,10 +952,11 @@
         ? COLORS.map(c=>`<span><i class="dot" style="background:${c.css}"></i>${c.name} ${(o.inkBy[c.key]||0).toFixed(1)}</span>`).join('')
         : '<span>（舊版紀錄，無分色資料）</span>';
       const perCopy = o.qty > 0 ? fmtShort((o.endTime-o.startTime)/o.qty) : '—';
-      const fileLine = o.fileName ? `<div class="sub-chips" style="margin-top:4px;"><span>檔案：${o.fileName}</span></div>` : '';
+      const fileLine = o.fileName ? `<div class="sub-chips" style="margin-top:4px;"><span>檔案：${esc(o.fileName)}</span></div>` : '';
       const dateInfo = '';
-      const timeLine = `${fileLine}<div class="sub-chips" style="margin-top:4px;">${dateInfo}<span>開始 ${fmtClock(o.startTime)}</span><span>完成 ${fmtClock(o.endTime)}</span><span>${o.qty} 份・每份 ${perCopy}</span></div>`;
+      const timeLine = `${fileLine}<div class="sub-chips" style="margin-top:4px;">${dateInfo}<span>開始 ${fmtClock(o.startTime)}</span><span>完成 ${fmtClock(o.endTime)}</span><span>${o.qty} ${qtyLabel(o)}・單位平均 ${perCopy}</span></div>`;
       sub.innerHTML = `<td colspan="5"><div class="sub-chips">${chips}</div>${timeLine}</td>`;
+      sub.firstElementChild.appendChild(assetButton(o.id));
       tbody.appendChild(sub);
     });
   }
